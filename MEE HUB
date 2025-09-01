@@ -1,0 +1,1404 @@
+-- MEE Script Hub V2.0
+-- Press INSERT to toggle
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+-- Variables
+local hubVisible = false
+local currentHub = nil
+
+-- Script Storage
+local scripts = {
+    ["Loop Pathfind"] = {
+        description = "Follow players with smart pathfinding",
+        code = function()
+            loadstring([[
+-- Loop Pathfind Script
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local PathfindingService = game:GetService("PathfindingService")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+local isPathfinding = false
+local targetPlayer = nil
+local pathfindConnection = nil
+
+local function makeDraggable(frame)
+    local dragging = false
+    local dragStart = nil
+    local startPos = nil
+    
+    frame.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = true
+            dragStart = input.Position
+            startPos = frame.Position
+        end
+    end)
+    
+    frame.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement and dragging then
+            local delta = input.Position - dragStart
+            frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
+    
+    frame.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = false
+        end
+    end)
+end
+
+local function createGUI()
+    local screenGui = Instance.new("ScreenGui")
+    screenGui.Name = "PathfindGUI"
+    screenGui.ResetOnSpawn = false
+    screenGui.Parent = playerGui
+    
+    local mainFrame = Instance.new("Frame")
+    mainFrame.Name = "MainFrame"
+    mainFrame.Size = UDim2.new(0, 300, 0, 150)
+    mainFrame.Position = UDim2.new(0.5, -150, 0.5, -75)
+    mainFrame.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+    mainFrame.BorderSizePixel = 0
+    mainFrame.Active = true
+    mainFrame.Parent = screenGui
+    
+    makeDraggable(mainFrame)
+    
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 10)
+    corner.Parent = mainFrame
+    
+    local title = Instance.new("TextLabel")
+    title.Name = "Title"
+    title.Size = UDim2.new(1, 0, 0, 40)
+    title.BackgroundTransparency = 1
+    title.Text = "Loop Pathfind"
+    title.TextColor3 = Color3.fromRGB(255, 255, 255)
+    title.TextScaled = true
+    title.Font = Enum.Font.GothamBold
+    title.Parent = mainFrame
+    
+    local inputLabel = Instance.new("TextLabel")
+    inputLabel.Name = "InputLabel"
+    inputLabel.Size = UDim2.new(1, -20, 0, 25)
+    inputLabel.Position = UDim2.new(0, 10, 0, 45)
+    inputLabel.BackgroundTransparency = 1
+    inputLabel.Text = "Player Username:"
+    inputLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+    inputLabel.TextScaled = true
+    inputLabel.Font = Enum.Font.Gotham
+    inputLabel.TextXAlignment = Enum.TextXAlignment.Left
+    inputLabel.Parent = mainFrame
+    
+    local textBox = Instance.new("TextBox")
+    textBox.Name = "PlayerInput"
+    textBox.Size = UDim2.new(1, -20, 0, 30)
+    textBox.Position = UDim2.new(0, 10, 0, 75)
+    textBox.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+    textBox.BorderSizePixel = 0
+    textBox.Text = ""
+    textBox.PlaceholderText = "Enter username..."
+    textBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+    textBox.TextScaled = true
+    textBox.Font = Enum.Font.Gotham
+    textBox.Parent = mainFrame
+    
+    local textBoxCorner = Instance.new("UICorner")
+    textBoxCorner.CornerRadius = UDim.new(0, 5)
+    textBoxCorner.Parent = textBox
+    
+    local toggleButton = Instance.new("TextButton")
+    toggleButton.Name = "ToggleButton"
+    toggleButton.Size = UDim2.new(0, 80, 0, 25)
+    toggleButton.Position = UDim2.new(1, -90, 0, 115)
+    toggleButton.BackgroundColor3 = Color3.fromRGB(0, 170, 0)
+    toggleButton.BorderSizePixel = 0
+    toggleButton.Text = "Start"
+    toggleButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+    toggleButton.TextScaled = true
+    toggleButton.Font = Enum.Font.GothamBold
+    toggleButton.Parent = mainFrame
+    
+    local buttonCorner = Instance.new("UICorner")
+    buttonCorner.CornerRadius = UDim.new(0, 5)
+    buttonCorner.Parent = toggleButton
+    
+    local closeButton = Instance.new("TextButton")
+    closeButton.Name = "CloseButton"
+    closeButton.Size = UDim2.new(0, 25, 0, 25)
+    closeButton.Position = UDim2.new(1, -35, 0, 10)
+    closeButton.BackgroundColor3 = Color3.fromRGB(170, 0, 0)
+    closeButton.BorderSizePixel = 0
+    closeButton.Text = "X"
+    closeButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+    closeButton.TextScaled = true
+    closeButton.Font = Enum.Font.GothamBold
+    closeButton.Parent = mainFrame
+    
+    local closeCorner = Instance.new("UICorner")
+    closeCorner.CornerRadius = UDim.new(0, 5)
+    closeCorner.Parent = closeButton
+    
+    return screenGui, textBox, toggleButton, closeButton
+end
+
+local function findPlayer(partialName)
+    partialName = partialName:lower()
+    for _, p in pairs(Players:GetPlayers()) do
+        if p ~= player and p.Name:lower():find(partialName) then
+            return p
+        end
+    end
+    return nil
+end
+
+local function pathfindToPlayer(target)
+    if not target or not target.Character or not target.Character:FindFirstChild("HumanoidRootPart") then
+        return
+    end
+    
+    local character = player.Character
+    if not character or not character:FindFirstChild("Humanoid") or not character:FindFirstChild("HumanoidRootPart") then
+        return
+    end
+    
+    local humanoid = character.Humanoid
+    local rootPart = character.HumanoidRootPart
+    local targetPosition = target.Character.HumanoidRootPart.Position
+    
+    local path = PathfindingService:CreatePath({
+        AgentRadius = 2,
+        AgentHeight = 5,
+        AgentCanJump = true,
+        AgentMaxSlope = 45,
+        WaypointSpacing = 4
+    })
+    
+    local success, _ = pcall(function()
+        path:ComputeAsync(rootPart.Position, targetPosition)
+    end)
+    
+    if success and path.Status == Enum.PathStatus.Success then
+        local waypoints = path:GetWaypoints()
+        if #waypoints > 1 then
+            local targetWaypoint = waypoints[2]
+            for i = 3, math.min(5, #waypoints) do
+                local raycast = workspace:Raycast(rootPart.Position, (waypoints[i].Position - rootPart.Position))
+                if not raycast then
+                    targetWaypoint = waypoints[i]
+                else
+                    break
+                end
+            end
+            
+            if targetWaypoint.Action == Enum.PathWaypointAction.Jump then
+                humanoid.Jump = true
+            end
+            
+            humanoid:MoveTo(targetWaypoint.Position)
+        end
+    else
+        humanoid:MoveTo(targetPosition)
+    end
+end
+
+local lastPathfindTime = 0
+local function startPathfinding(targetPlayerName)
+    targetPlayer = findPlayer(targetPlayerName)
+    if not targetPlayer then
+        return false
+    end
+    
+    isPathfinding = true
+    
+    pathfindConnection = RunService.Heartbeat:Connect(function()
+        if isPathfinding and targetPlayer and targetPlayer.Parent and targetPlayer.Character and targetPlayer.Character:FindFirstChild("HumanoidRootPart") then
+            if tick() - lastPathfindTime >= 0.1 then
+                lastPathfindTime = tick()
+                pathfindToPlayer(targetPlayer)
+            end
+        else
+            isPathfinding = false
+        end
+    end)
+    
+    return true
+end
+
+local function stopPathfinding()
+    isPathfinding = false
+    if pathfindConnection then
+        pathfindConnection:Disconnect()
+        pathfindConnection = nil
+    end
+    
+    local character = player.Character
+    if character and character:FindFirstChild("Humanoid") then
+        character.Humanoid:MoveTo(character.HumanoidRootPart.Position)
+    end
+end
+
+local guiVisible = false
+local currentGui = nil
+
+local function toggleGUI()
+    if guiVisible then
+        if currentGui then
+            currentGui:Destroy()
+            currentGui = nil
+        end
+        guiVisible = false
+        stopPathfinding()
+    else
+        local gui, textBox, toggleButton, closeButton = createGUI()
+        currentGui = gui
+        guiVisible = true
+        
+        toggleButton.MouseButton1Click:Connect(function()
+            if not isPathfinding then
+                local username = textBox.Text
+                if username ~= "" then
+                    if startPathfinding(username) then
+                        toggleButton.Text = "Stop"
+                        toggleButton.BackgroundColor3 = Color3.fromRGB(170, 0, 0)
+                    else
+                        textBox.Text = "Player not found!"
+                        wait(1)
+                        textBox.Text = ""
+                    end
+                end
+            else
+                stopPathfinding()
+                targetPlayer = nil
+                toggleButton.Text = "Start"
+                toggleButton.BackgroundColor3 = Color3.fromRGB(0, 170, 0)
+            end
+        end)
+        
+        closeButton.MouseButton1Click:Connect(function()
+            stopPathfinding()
+            targetPlayer = nil
+            gui:Destroy()
+            currentGui = nil
+            guiVisible = false
+        end)
+    end
+end
+
+toggleGUI()
+            ]])()
+        end
+    },
+    ["Admin Panel"] = {
+        description = "Complete admin GUI with multiple features",
+        code = function()
+            loadstring([[
+-- Admin GUI System
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+
+local localPlayer = Players.LocalPlayer
+local camera = Workspace.CurrentCamera
+
+local GUI_TOGGLE_KEY = Enum.KeyCode.P
+local HIGHLIGHT_COLOR = Color3.fromRGB(0, 255, 255)
+local MAX_LOCK_DISTANCE = 150
+local LOCK_ON_ANGLE = 45
+local TRACKING_SPEED = 8
+
+local adminGui = nil
+local isGuiOpen = false
+
+local highlightsEnabled = false
+local lockOnEnabled = false
+local godModeEnabled = false
+local playerHighlights = {}
+local currentTarget = nil
+local lockOnConnection = nil
+local godModeConnection = nil
+local targetIndicator = nil
+local lastTargetPosition = nil
+local targetVelocity = Vector3.new()
+local frameCount = 0
+
+local highlightButton = nil
+local lockOnButton = nil
+local teleportButton = nil
+local godModeButton = nil
+
+local function startGodMode()
+    if godModeConnection then
+        godModeConnection:Disconnect()
+    end
+    
+    if localPlayer.Character and localPlayer.Character:FindFirstChild("Humanoid") then
+        local humanoid = localPlayer.Character.Humanoid
+        humanoid.MaxHealth = 999999999
+        humanoid.Health = 999999999
+    end
+    
+    godModeConnection = RunService.Heartbeat:Connect(function()
+        if localPlayer.Character and localPlayer.Character:FindFirstChild("Humanoid") then
+            local humanoid = localPlayer.Character.Humanoid
+            
+            if humanoid.MaxHealth < 999999999 then
+                humanoid.MaxHealth = 999999999
+            end
+            if humanoid.Health < 999999999 then
+                humanoid.Health = 999999999
+            end
+            
+            if humanoid.Health <= 0 then
+                humanoid.Health = 999999999
+            end
+        end
+    end)
+    
+    if localPlayer.Character then
+        local humanoid = localPlayer.Character:FindFirstChild("Humanoid")
+        if humanoid then
+            humanoid.Died:Connect(function()
+                if godModeEnabled then
+                    wait(0.1)
+                    if localPlayer.Character and localPlayer.Character:FindFirstChild("Humanoid") then
+                        local newHumanoid = localPlayer.Character.Humanoid
+                        newHumanoid.MaxHealth = 999999999
+                        newHumanoid.Health = 999999999
+                    end
+                end
+            end)
+        end
+    end
+end
+
+local function stopGodMode()
+    if godModeConnection then
+        godModeConnection:Disconnect()
+        godModeConnection = nil
+    end
+    
+    if localPlayer.Character and localPlayer.Character:FindFirstChild("Humanoid") then
+        local humanoid = localPlayer.Character.Humanoid
+        humanoid.MaxHealth = 100
+        humanoid.Health = 100
+    end
+end
+
+local function toggleGodMode()
+    godModeEnabled = not godModeEnabled
+    
+    if godModeEnabled then
+        startGodMode()
+    else
+        stopGodMode()
+    end
+    
+    if updateButtonStates then
+        updateButtonStates()
+    end
+end
+
+local function teleportToRandomPlayer()
+    local allPlayers = {}
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= localPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+            table.insert(allPlayers, player)
+        end
+    end
+    
+    if #allPlayers > 0 then
+        local randomPlayer = allPlayers[math.random(1, #allPlayers)]
+        local targetPosition = randomPlayer.Character.HumanoidRootPart.Position
+        local offset = Vector3.new(math.random(-10, 10), 5, math.random(-10, 10))
+        
+        if localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart") then
+            localPlayer.Character.HumanoidRootPart.CFrame = CFrame.new(targetPosition + offset)
+        end
+    end
+end
+
+local function createHighlight(player)
+    if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+        local existingHighlight = player.Character:FindFirstChild("PlayerHighlight")
+        if existingHighlight then
+            existingHighlight:Destroy()
+        end
+        
+        local highlight = Instance.new("Highlight")
+        highlight.Name = "PlayerHighlight"
+        highlight.FillColor = HIGHLIGHT_COLOR
+        highlight.FillTransparency = 0.5
+        highlight.OutlineColor = HIGHLIGHT_COLOR
+        highlight.OutlineTransparency = 0
+        highlight.Parent = player.Character
+        
+        playerHighlights[player] = highlight
+    end
+end
+
+local function removeHighlight(player)
+    if playerHighlights[player] then
+        playerHighlights[player]:Destroy()
+        playerHighlights[player] = nil
+    end
+    
+    if player.Character then
+        local highlight = player.Character:FindFirstChild("PlayerHighlight")
+        if highlight then
+            highlight:Destroy()
+        end
+    end
+end
+
+local function toggleHighlights()
+    highlightsEnabled = not highlightsEnabled
+    
+    if highlightsEnabled then
+        for _, player in pairs(Players:GetPlayers()) do
+            if player ~= localPlayer then
+                createHighlight(player)
+            end
+        end
+    else
+        for player, _ in pairs(playerHighlights) do
+            removeHighlight(player)
+        end
+    end
+    
+    if updateButtonStates then
+        updateButtonStates()
+    end
+end
+
+local function createTargetIndicator()
+    local lockGui = localPlayer.PlayerGui:FindFirstChild("LockOnGui")
+    if lockGui then
+        lockGui:Destroy()
+    end
+    
+    lockGui = Instance.new("ScreenGui")
+    lockGui.Name = "LockOnGui"
+    lockGui.ResetOnSpawn = false
+    lockGui.Parent = localPlayer.PlayerGui
+    
+    local indicator = Instance.new("Frame")
+    indicator.Name = "TargetIndicator"
+    indicator.Size = UDim2.new(0, 80, 0, 80)
+    indicator.BackgroundTransparency = 1
+    indicator.AnchorPoint = Vector2.new(0.5, 0.5)
+    indicator.Parent = lockGui
+    
+    local outerRing = Instance.new("Frame")
+    outerRing.Size = UDim2.new(1, 0, 1, 0)
+    outerRing.BackgroundTransparency = 1
+    outerRing.Parent = indicator
+    
+    local outerStroke = Instance.new("UIStroke")
+    outerStroke.Color = Color3.fromRGB(255, 50, 50)
+    outerStroke.Thickness = 4
+    outerStroke.Parent = outerRing
+    
+    local outerCorner = Instance.new("UICorner")
+    outerCorner.CornerRadius = UDim.new(1, 0)
+    outerCorner.Parent = outerRing
+    
+    local crosshair = Instance.new("Frame")
+    crosshair.Size = UDim2.new(0, 20, 0, 20)
+    crosshair.Position = UDim2.new(0.5, 0, 0.5, 0)
+    crosshair.AnchorPoint = Vector2.new(0.5, 0.5)
+    crosshair.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    crosshair.Parent = indicator
+    
+    local crosshairCorner = Instance.new("UICorner")
+    crosshairCorner.CornerRadius = UDim.new(1, 0)
+    crosshairCorner.Parent = crosshair
+    
+    local pulseInfo = TweenInfo.new(0.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
+    local outerPulse = TweenService:Create(outerStroke, pulseInfo, {Thickness = 2})
+    local crosshairPulse = TweenService:Create(crosshair, pulseInfo, {Size = UDim2.new(0, 15, 0, 15)})
+    
+    outerPulse:Play()
+    crosshairPulse:Play()
+    
+    return indicator
+end
+
+local function removeTargetIndicator()
+    if targetIndicator then
+        targetIndicator.Parent:Destroy()
+        targetIndicator = nil
+    end
+end
+
+local function getClosestTarget()
+    local closestTarget = nil
+    local closestDistance = math.huge
+    local cameraPosition = camera.CFrame.Position
+    local cameraLookVector = camera.CFrame.LookVector
+    
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= localPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+            local humanoid = player.Character:FindFirstChild("Humanoid")
+            if humanoid and humanoid.Health > 0 then
+                local targetPosition = player.Character.HumanoidRootPart.Position
+                local distance = (cameraPosition - targetPosition).Magnitude
+                
+                if distance <= MAX_LOCK_DISTANCE then
+                    local directionToTarget = (targetPosition - cameraPosition).Unit
+                    local angle = math.deg(math.acos(math.clamp(cameraLookVector:Dot(directionToTarget), -1, 1)))
+                    
+                    if angle <= LOCK_ON_ANGLE then
+                        if distance < closestDistance then
+                            closestDistance = distance
+                            closestTarget = player
+                        end
+                    end
+                end
+            end
+        end
+    end
+    
+    return closestTarget
+end
+
+local function updateTargetVelocity(currentPosition)
+    if lastTargetPosition then
+        local deltaTime = 1/60
+        if deltaTime > 0 then
+            targetVelocity = (currentPosition - lastTargetPosition) / deltaTime
+        end
+    end
+    lastTargetPosition = currentPosition
+end
+
+local function updateTargetIndicator()
+    if targetIndicator and currentTarget and currentTarget.Character then
+        local humanoidRootPart = currentTarget.Character:FindFirstChild("HumanoidRootPart")
+        if humanoidRootPart then
+            local targetPosition = humanoidRootPart.Position + Vector3.new(0, 2, 0)
+            local screenPosition, onScreen = camera:WorldToScreenPoint(targetPosition)
+            
+            if onScreen and screenPosition.Z > 0 then
+                targetIndicator.Position = UDim2.new(0, screenPosition.X, 0, screenPosition.Y)
+                targetIndicator.Visible = true
+                
+                local distance = (camera.CFrame.Position - humanoidRootPart.Position).Magnitude
+                local scale = math.clamp(100 / distance, 0.5, 2)
+                targetIndicator.Size = UDim2.new(0, 80 * scale, 0, 80 * scale)
+            else
+                targetIndicator.Visible = false
+            end
+        else
+            targetIndicator.Visible = false
+        end
+    end
+end
+
+local function trackTarget()
+    if not currentTarget or not currentTarget.Character then
+        return false
+    end
+    
+    local humanoidRootPart = currentTarget.Character:FindFirstChild("HumanoidRootPart")
+    local humanoid = currentTarget.Character:FindFirstChild("Humanoid")
+    
+    if not humanoidRootPart or not humanoid or humanoid.Health <= 0 then
+        return false
+    end
+    
+    local targetPosition = humanoidRootPart.Position
+    updateTargetVelocity(targetPosition)
+    
+    local predictedPosition = targetPosition + (targetVelocity * 0.2)
+    local currentCFrame = camera.CFrame
+    local currentPosition = currentCFrame.Position
+    local direction = (predictedPosition - currentPosition).Unit
+    local desiredCFrame = CFrame.lookAt(currentPosition, predictedPosition)
+    
+    local deltaTime = 1/60
+    local smoothFactor = math.min(TRACKING_SPEED * deltaTime, 1)
+    camera.CFrame = currentCFrame:Lerp(desiredCFrame, smoothFactor)
+    
+    return true
+end
+
+local function startLockOn()
+    local target = getClosestTarget()
+    
+    if target then
+        currentTarget = target
+        targetIndicator = createTargetIndicator()
+        lastTargetPosition = nil
+        targetVelocity = Vector3.new()
+        
+        lockOnConnection = RunService.Heartbeat:Connect(function()
+            frameCount = frameCount + 1
+            
+            if frameCount % 10 == 0 then
+                local nearestTarget = getClosestTarget()
+                if nearestTarget then
+                    if nearestTarget ~= currentTarget then
+                        removeTargetIndicator()
+                        currentTarget = nearestTarget
+                        lastTargetPosition = nil
+                        targetVelocity = Vector3.new()
+                        targetIndicator = createTargetIndicator()
+                    end
+                elseif currentTarget then
+                    removeTargetIndicator()
+                    currentTarget = nil
+                end
+            end
+            
+            if not trackTarget() then
+                removeTargetIndicator()
+                currentTarget = nil
+                return
+            end
+            
+            updateTargetIndicator()
+        end)
+    end
+end
+
+local function stopLockOn()
+    if lockOnConnection then
+        lockOnConnection:Disconnect()
+        lockOnConnection = nil
+    end
+    
+    removeTargetIndicator()
+    currentTarget = nil
+    lastTargetPosition = nil
+    targetVelocity = Vector3.new()
+    frameCount = 0
+end
+
+local function toggleLockOn()
+    lockOnEnabled = not lockOnEnabled
+    
+    if lockOnEnabled then
+        startLockOn()
+    else
+        stopLockOn()
+    end
+    
+    if updateButtonStates then
+        updateButtonStates()
+    end
+end
+
+local function createAdminGui()
+    local existingGui = localPlayer.PlayerGui:FindFirstChild("AdminGui")
+    if existingGui then
+        existingGui:Destroy()
+    end
+    
+    local screenGui = Instance.new("ScreenGui")
+    screenGui.Name = "AdminGui"
+    screenGui.ResetOnSpawn = false
+    screenGui.Parent = localPlayer.PlayerGui
+    
+    local mainFrame = Instance.new("Frame")
+    mainFrame.Size = UDim2.new(0, 220, 0, 225)
+    mainFrame.Position = UDim2.new(1, -240, 0, 20)
+    mainFrame.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+    mainFrame.BorderSizePixel = 0
+    mainFrame.Active = true
+    mainFrame.Draggable = true
+    mainFrame.Parent = screenGui
+    
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 16)
+    corner.Parent = mainFrame
+    
+    local stroke = Instance.new("UIStroke")
+    stroke.Color = Color3.fromRGB(100, 100, 120)
+    stroke.Thickness = 1
+    stroke.Transparency = 0.3
+    stroke.Parent = mainFrame
+    
+    local shadow = Instance.new("Frame")
+    shadow.Size = UDim2.new(1, 6, 1, 6)
+    shadow.Position = UDim2.new(0, -3, 0, -3)
+    shadow.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+    shadow.BackgroundTransparency = 0.8
+    shadow.ZIndex = -1
+    shadow.Parent = mainFrame
+    
+    local shadowCorner = Instance.new("UICorner")
+    shadowCorner.CornerRadius = UDim.new(0, 18)
+    shadowCorner.Parent = shadow
+    
+    local title = Instance.new("TextLabel")
+    title.Size = UDim2.new(1, -20, 0, 35)
+    title.Position = UDim2.new(0, 10, 0, 5)
+    title.BackgroundTransparency = 1
+    title.Text = "Admin Panel"
+    title.TextColor3 = Color3.fromRGB(220, 220, 230)
+    title.TextSize = 18
+    title.Font = Enum.Font.GothamMedium
+    title.TextXAlignment = Enum.TextXAlignment.Left
+    title.Parent = mainFrame
+    
+    local function createButton(text, position, callback, color)
+        local button = Instance.new("TextButton")
+        button.Size = UDim2.new(0.92, 0, 0, 35)
+        button.Position = position
+        button.BackgroundColor3 = color or Color3.fromRGB(45, 45, 55)
+        button.BorderSizePixel = 0
+        button.Text = text
+        button.TextColor3 = Color3.fromRGB(255, 255, 255)
+        button.TextSize = 14
+        button.Font = Enum.Font.Gotham
+        button.Parent = mainFrame
+        
+        local buttonCorner = Instance.new("UICorner")
+        buttonCorner.CornerRadius = UDim.new(0, 10)
+        buttonCorner.Parent = button
+        
+        button.MouseEnter:Connect(function()
+            TweenService:Create(button, TweenInfo.new(0.2), {BackgroundColor3 = Color3.fromRGB(55, 55, 65)}):Play()
+        end)
+        
+        button.MouseLeave:Connect(function()
+            local originalColor = color or Color3.fromRGB(45, 45, 55)
+            if (button == highlightButton and highlightsEnabled) then
+                originalColor = Color3.fromRGB(34, 197, 94)
+            elseif (button == lockOnButton and lockOnEnabled) then
+                originalColor = Color3.fromRGB(239, 68, 68)
+            elseif (button == godModeButton and godModeEnabled) then
+                originalColor = Color3.fromRGB(120, 60, 140)
+            end
+            TweenService:Create(button, TweenInfo.new(0.2), {BackgroundColor3 = originalColor}):Play()
+        end)
+        
+        button.MouseButton1Click:Connect(function()
+            local clickTween = TweenService:Create(button, TweenInfo.new(0.08), {
+                BackgroundColor3 = Color3.fromRGB(70, 70, 80),
+                Size = UDim2.new(0.88, 0, 0, 33)
+            })
+            clickTween:Play()
+            clickTween.Completed:Connect(function()
+                local returnColor = color or Color3.fromRGB(45, 45, 55)
+                local returnTween = TweenService:Create(button, TweenInfo.new(0.08), {
+                    BackgroundColor3 = returnColor,
+                    Size = UDim2.new(0.92, 0, 0, 35)
+                })
+                returnTween:Play()
+            end)
+            
+            if callback then
+                callback()
+            end
+        end)
+        
+        return button
+    end
+    
+    highlightButton = createButton("Player Highlights", UDim2.new(0.04, 0, 0, 50), toggleHighlights)
+    lockOnButton = createButton("Lock-On System", UDim2.new(0.04, 0, 0, 95), toggleLockOn)
+    godModeButton = createButton("God Mode", UDim2.new(0.04, 0, 0, 140), toggleGodMode, Color3.fromRGB(120, 60, 140))
+    teleportButton = createButton("Random Teleport", UDim2.new(0.04, 0, 0, 185), teleportToRandomPlayer, Color3.fromRGB(60, 90, 140))
+    
+    return screenGui
+end
+
+function updateButtonStates()
+    if highlightButton then
+        if highlightsEnabled then
+            highlightButton.Text = "Player Highlights ✓"
+            highlightButton.BackgroundColor3 = Color3.fromRGB(34, 197, 94)
+            highlightButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+        else
+            highlightButton.Text = "Player Highlights"
+            highlightButton.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
+            highlightButton.TextColor3 = Color3.fromRGB(180, 180, 190)
+        end
+    end
+    
+    if lockOnButton then
+        if lockOnEnabled then
+            lockOnButton.Text = "Lock-On System ✓"
+            lockOnButton.BackgroundColor3 = Color3.fromRGB(239, 68, 68)
+            lockOnButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+        else
+            lockOnButton.Text = "Lock-On System"
+            lockOnButton.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
+            lockOnButton.TextColor3 = Color3.fromRGB(180, 180, 190)
+        end
+    end
+    
+    if godModeButton then
+        if godModeEnabled then
+            godModeButton.Text = "God Mode ✓"
+            godModeButton.BackgroundColor3 = Color3.fromRGB(120, 60, 140)
+            godModeButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+        else
+            godModeButton.Text = "God Mode"
+            godModeButton.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
+            godModeButton.TextColor3 = Color3.fromRGB(180, 180, 190)
+        end
+    end
+end
+
+local function toggleGui()
+    if isGuiOpen then
+        if adminGui then
+            adminGui:Destroy()
+            adminGui = nil
+        end
+        isGuiOpen = false
+    else
+        adminGui = createAdminGui()
+        updateButtonStates()
+        isGuiOpen = true
+    end
+end
+
+local function onPlayerAdded(player)
+    if player == localPlayer then return end
+    
+    local function onCharacterAdded(character)
+        wait(0.1)
+        if highlightsEnabled then
+            createHighlight(player)
+        end
+    end
+    
+    player.CharacterAdded:Connect(onCharacterAdded)
+    
+    player.CharacterRemoving:Connect(function()
+        removeHighlight(player)
+    end)
+    
+    if player.Character then
+        onCharacterAdded(player.Character)
+    end
+end
+
+local function onPlayerRemoving(player)
+    removeHighlight(player)
+    if currentTarget == player then
+        local newTarget = getClosestTarget()
+        if newTarget then
+            currentTarget = newTarget
+            removeTargetIndicator()
+            targetIndicator = createTargetIndicator()
+            lastTargetPosition = nil
+            targetVelocity = Vector3.new()
+        else
+            stopLockOn()
+        end
+    end
+end
+
+local function onKeyPress(key, gameProcessed)
+    if gameProcessed then return end
+    if key.KeyCode == GUI_TOGGLE_KEY then
+        toggleGui()
+    end
+end
+
+UserInputService.InputBegan:Connect(onKeyPress)
+Players.PlayerAdded:Connect(onPlayerAdded)
+Players.PlayerRemoving:Connect(onPlayerRemoving)
+
+for _, player in pairs(Players:GetPlayers()) do
+    onPlayerAdded(player)
+end
+
+coroutine.wrap(function()
+    while true do
+        wait(5)
+        if highlightsEnabled then
+            for _, player in pairs(Players:GetPlayers()) do
+                if player ~= localPlayer and player.Character then
+                    if not playerHighlights[player] and not player.Character:FindFirstChild("PlayerHighlight") then
+                        createHighlight(player)
+                    end
+                end
+            end
+        end
+    end
+end)()
+
+toggleGui()
+
+_G.CleanupAdminSystem = function()
+    if isGuiOpen then
+        toggleGui()
+    end
+    if lockOnEnabled then
+        toggleLockOn()
+    end
+    if highlightsEnabled then
+        toggleHighlights()
+    end
+    if godModeEnabled then
+        toggleGodMode()
+    end
+end
+            ]])()
+        end
+    }
+}
+
+-- Make GUI draggable function
+local function makeDraggable(frame)
+    local dragging = false
+    local dragStart = nil
+    local startPos = nil
+    
+    frame.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = true
+            dragStart = input.Position
+            startPos = frame.Position
+        end
+    end)
+    
+    frame.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement and dragging then
+            local delta = input.Position - dragStart
+            frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
+    
+    frame.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = false
+        end
+    end)
+end
+
+-- Create minimized version
+local function createMinimizedHub()
+    local screenGui = Instance.new("ScreenGui")
+    screenGui.Name = "MEEScriptHubMinimized"
+    screenGui.ResetOnSpawn = false
+    screenGui.Parent = playerGui
+    
+    local miniFrame = Instance.new("Frame")
+    miniFrame.Name = "MiniFrame"
+    miniFrame.Size = UDim2.new(0, 150, 0, 50)
+    miniFrame.Position = UDim2.new(1, -170, 0, 20)
+    miniFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 30)
+    miniFrame.BorderSizePixel = 0
+    miniFrame.Active = true
+    miniFrame.Parent = screenGui
+    
+    makeDraggable(miniFrame)
+    
+    local miniCorner = Instance.new("UICorner")
+    miniCorner.CornerRadius = UDim.new(0, 25)
+    miniCorner.Parent = miniFrame
+    
+    local miniStroke = Instance.new("UIStroke")
+    miniStroke.Color = Color3.fromRGB(60, 130, 200)
+    miniStroke.Thickness = 2
+    miniStroke.Transparency = 0.3
+    miniStroke.Parent = miniFrame
+    
+    local openButton = Instance.new("TextButton")
+    openButton.Name = "OpenButton"
+    openButton.Size = UDim2.new(1, -10, 1, -10)
+    openButton.Position = UDim2.new(0, 5, 0, 5)
+    openButton.BackgroundColor3 = Color3.fromRGB(60, 130, 200)
+    openButton.BorderSizePixel = 0
+    openButton.Text = "MEE Hub"
+    openButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+    openButton.TextScaled = true
+    openButton.Font = Enum.Font.GothamBold
+    openButton.Parent = miniFrame
+    
+    local buttonCorner = Instance.new("UICorner")
+    buttonCorner.CornerRadius = UDim.new(0, 20)
+    buttonCorner.Parent = openButton
+    
+    -- Glow effect
+    local glow = Instance.new("Frame")
+    glow.Size = UDim2.new(1, 4, 1, 4)
+    glow.Position = UDim2.new(0, -2, 0, -2)
+    glow.BackgroundColor3 = Color3.fromRGB(60, 130, 200)
+    glow.BackgroundTransparency = 0.8
+    glow.BorderSizePixel = 0
+    glow.ZIndex = miniFrame.ZIndex - 1
+    glow.Parent = miniFrame
+    
+    local glowCorner = Instance.new("UICorner")
+    glowCorner.CornerRadius = UDim.new(0, 27)
+    glowCorner.Parent = glow
+    
+    -- Pulse animation
+    local pulseInfo = TweenInfo.new(2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
+    local pulseTween = TweenService:Create(glow, pulseInfo, {BackgroundTransparency = 0.95})
+    pulseTween:Play()
+    
+    return screenGui, openButton
+end
+
+-- Create the main hub
+local function createHub()
+    local screenGui = Instance.new("ScreenGui")
+    screenGui.Name = "MEEScriptHub"
+    screenGui.ResetOnSpawn = false
+    screenGui.Parent = playerGui
+    
+    -- Main Frame with glassmorphism effect
+    local mainFrame = Instance.new("Frame")
+    mainFrame.Name = "MainFrame"
+    mainFrame.Size = UDim2.new(0, 420, 0, 530)
+    mainFrame.Position = UDim2.new(0.5, -210, 0.5, -265)
+    mainFrame.BackgroundColor3 = Color3.fromRGB(15, 15, 25)
+    mainFrame.BackgroundTransparency = 0.1
+    mainFrame.BorderSizePixel = 0
+    mainFrame.Active = true
+    mainFrame.Parent = screenGui
+    
+    makeDraggable(mainFrame)
+    
+    -- Modern styling
+    local mainCorner = Instance.new("UICorner")
+    mainCorner.CornerRadius = UDim.new(0, 20)
+    mainCorner.Parent = mainFrame
+    
+    local mainStroke = Instance.new("UIStroke")
+    mainStroke.Color = Color3.fromRGB(80, 80, 100)
+    mainStroke.Thickness = 1
+    mainStroke.Transparency = 0.5
+    mainStroke.Parent = mainFrame
+    
+    -- Animated background gradient
+    local gradient = Instance.new("UIGradient")
+    gradient.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(25, 25, 40)),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(15, 15, 25)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(20, 20, 35))
+    })
+    gradient.Rotation = 45
+    gradient.Parent = mainFrame
+    
+    -- Header Frame with gradient
+    local headerFrame = Instance.new("Frame")
+    headerFrame.Name = "Header"
+    headerFrame.Size = UDim2.new(1, 0, 0, 80)
+    headerFrame.Position = UDim2.new(0, 0, 0, 0)
+    headerFrame.BackgroundColor3 = Color3.fromRGB(60, 130, 200)
+    headerFrame.BorderSizePixel = 0
+    headerFrame.Parent = mainFrame
+    
+    local headerCorner = Instance.new("UICorner")
+    headerCorner.CornerRadius = UDim.new(0, 20)
+    headerCorner.Parent = headerFrame
+    
+    local headerGradient = Instance.new("UIGradient")
+    headerGradient.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(60, 130, 200)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(100, 160, 230))
+    })
+    headerGradient.Rotation = 45
+    headerGradient.Parent = headerFrame
+    
+    -- Fix header corners
+    local headerFix = Instance.new("Frame")
+    headerFix.Size = UDim2.new(1, 0, 0, 20)
+    headerFix.Position = UDim2.new(0, 0, 1, -20)
+    headerFix.BackgroundColor3 = Color3.fromRGB(60, 130, 200)
+    headerFix.BorderSizePixel = 0
+    headerFix.Parent = headerFrame
+    
+    local headerFixGradient = Instance.new("UIGradient")
+    headerFixGradient.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(60, 130, 200)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(100, 160, 230))
+    })
+    headerFixGradient.Rotation = 45
+    headerFixGradient.Parent = headerFix
+    
+    -- Title with modern styling
+    local titleLabel = Instance.new("TextLabel")
+    titleLabel.Name = "Title"
+    titleLabel.Size = UDim2.new(0.7, 0, 1, 0)
+    titleLabel.Position = UDim2.new(0.05, 0, 0, 0)
+    titleLabel.BackgroundTransparency = 1
+    titleLabel.Text = "MEE Script Hub"
+    titleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+    titleLabel.TextScaled = true
+    titleLabel.Font = Enum.Font.GothamBold
+    titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+    titleLabel.Parent = headerFrame
+    
+    local versionLabel = Instance.new("TextLabel")
+    versionLabel.Name = "Version"
+    versionLabel.Size = UDim2.new(0.2, 0, 0.4, 0)
+    versionLabel.Position = UDim2.new(0.05, 0, 0.6, 0)
+    versionLabel.BackgroundTransparency = 1
+    versionLabel.Text = "v2.0"
+    versionLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+    versionLabel.TextScaled = true
+    versionLabel.Font = Enum.Font.Gotham
+    versionLabel.TextXAlignment = Enum.TextXAlignment.Left
+    versionLabel.Parent = headerFrame
+    
+    -- Close and Minimize buttons
+    local closeButton = Instance.new("TextButton")
+    closeButton.Name = "CloseButton"
+    closeButton.Size = UDim2.new(0, 35, 0, 35)
+    closeButton.Position = UDim2.new(1, -45, 0, 22.5)
+    closeButton.BackgroundColor3 = Color3.fromRGB(220, 50, 50)
+    closeButton.BorderSizePixel = 0
+    closeButton.Text = "✕"
+    closeButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+    closeButton.TextScaled = true
+    closeButton.Font = Enum.Font.GothamBold
+    closeButton.Parent = headerFrame
+    
+    local closeCorner = Instance.new("UICorner")
+    closeCorner.CornerRadius = UDim.new(1, 0)
+    closeCorner.Parent = closeButton
+    
+    local minimizeButton = Instance.new("TextButton")
+    minimizeButton.Name = "MinimizeButton"
+    minimizeButton.Size = UDim2.new(0, 35, 0, 35)
+    minimizeButton.Position = UDim2.new(1, -85, 0, 22.5)
+    minimizeButton.BackgroundColor3 = Color3.fromRGB(200, 150, 50)
+    minimizeButton.BorderSizePixel = 0
+    minimizeButton.Text = "−"
+    minimizeButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+    minimizeButton.TextScaled = true
+    minimizeButton.Font = Enum.Font.GothamBold
+    minimizeButton.Parent = headerFrame
+    
+    local minCorner = Instance.new("UICorner")
+    minCorner.CornerRadius = UDim.new(1, 0)
+    minCorner.Parent = minimizeButton
+    
+    -- Scripts ScrollFrame with modern styling
+    local scrollFrame = Instance.new("ScrollingFrame")
+    scrollFrame.Name = "ScriptsFrame"
+    scrollFrame.Size = UDim2.new(1, -30, 1, -100)
+    scrollFrame.Position = UDim2.new(0, 15, 0, 90)
+    scrollFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 30)
+    scrollFrame.BackgroundTransparency = 0.3
+    scrollFrame.BorderSizePixel = 0
+    scrollFrame.ScrollBarThickness = 8
+    scrollFrame.ScrollBarImageColor3 = Color3.fromRGB(60, 130, 200)
+    scrollFrame.ScrollBarImageTransparency = 0.3
+    scrollFrame.Parent = mainFrame
+    
+    local scrollCorner = Instance.new("UICorner")
+    scrollCorner.CornerRadius = UDim.new(0, 15)
+    scrollCorner.Parent = scrollFrame
+    
+    local scrollStroke = Instance.new("UIStroke")
+    scrollStroke.Color = Color3.fromRGB(40, 40, 60)
+    scrollStroke.Thickness = 1
+    scrollStroke.Transparency = 0.7
+    scrollStroke.Parent = scrollFrame
+    
+    -- UIListLayout for scripts
+    local listLayout = Instance.new("UIListLayout")
+    listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    listLayout.Padding = UDim.new(0, 8)
+    listLayout.Parent = scrollFrame
+    
+    local listPadding = Instance.new("UIPadding")
+    listPadding.PaddingTop = UDim.new(0, 10)
+    listPadding.PaddingBottom = UDim.new(0, 10)
+    listPadding.PaddingLeft = UDim.new(0, 10)
+    listPadding.PaddingRight = UDim.new(0, 10)
+    listPadding.Parent = scrollFrame
+    
+    -- Create modern script buttons
+    local totalHeight = 20
+    for scriptName, scriptData in pairs(scripts) do
+        local scriptButton = Instance.new("Frame")
+        scriptButton.Name = scriptName
+        scriptButton.Size = UDim2.new(1, -20, 0, 75)
+        scriptButton.BackgroundColor3 = Color3.fromRGB(30, 30, 45)
+        scriptButton.BackgroundTransparency = 0.2
+        scriptButton.BorderSizePixel = 0
+        scriptButton.Parent = scrollFrame
+        
+        local buttonCorner = Instance.new("UICorner")
+        buttonCorner.CornerRadius = UDim.new(0, 12)
+        buttonCorner.Parent = scriptButton
+        
+        local buttonStroke = Instance.new("UIStroke")
+        buttonStroke.Color = Color3.fromRGB(60, 60, 80)
+        buttonStroke.Thickness = 1
+        buttonStroke.Transparency = 0.6
+        buttonStroke.Parent = scriptButton
+        
+        -- Script icon (colored circle)
+        local iconFrame = Instance.new("Frame")
+        iconFrame.Size = UDim2.new(0, 45, 0, 45)
+        iconFrame.Position = UDim2.new(0, 15, 0, 15)
+        iconFrame.BackgroundColor3 = Color3.fromRGB(60, 130, 200)
+        iconFrame.BorderSizePixel = 0
+        iconFrame.Parent = scriptButton
+        
+        local iconCorner = Instance.new("UICorner")
+        iconCorner.CornerRadius = UDim.new(1, 0)
+        iconCorner.Parent = iconFrame
+        
+        local iconLabel = Instance.new("TextLabel")
+        iconLabel.Size = UDim2.new(1, 0, 1, 0)
+        iconLabel.BackgroundTransparency = 1
+        iconLabel.Text = string.sub(scriptName, 1, 1)
+        iconLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+        iconLabel.TextScaled = true
+        iconLabel.Font = Enum.Font.GothamBold
+        iconLabel.Parent = iconFrame
+        
+        -- Script name label
+        local nameLabel = Instance.new("TextLabel")
+        nameLabel.Size = UDim2.new(0.5, -75, 0, 30)
+        nameLabel.Position = UDim2.new(0, 70, 0, 10)
+        nameLabel.BackgroundTransparency = 1
+        nameLabel.Text = scriptName
+        nameLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+        nameLabel.TextSize = 16
+        nameLabel.Font = Enum.Font.GothamBold
+        nameLabel.TextXAlignment = Enum.TextXAlignment.Left
+        nameLabel.Parent = scriptButton
+        
+        -- Description label
+        local descLabel = Instance.new("TextLabel")
+        descLabel.Size = UDim2.new(0.5, -75, 0, 25)
+        descLabel.Position = UDim2.new(0, 70, 0, 40)
+        descLabel.BackgroundTransparency = 1
+        descLabel.Text = scriptData.description
+        descLabel.TextColor3 = Color3.fromRGB(180, 180, 200)
+        descLabel.TextSize = 12
+        descLabel.Font = Enum.Font.Gotham
+        descLabel.TextXAlignment = Enum.TextXAlignment.Left
+        descLabel.Parent = scriptButton
+        
+        -- Execute button with modern styling
+        local executeButton = Instance.new("TextButton")
+        executeButton.Size = UDim2.new(0, 100, 0, 35)
+        executeButton.Position = UDim2.new(1, -115, 0, 20)
+        executeButton.BackgroundColor3 = Color3.fromRGB(60, 130, 200)
+        executeButton.BorderSizePixel = 0
+        executeButton.Text = "Execute"
+        executeButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+        executeButton.TextSize = 14
+        executeButton.Font = Enum.Font.GothamBold
+        executeButton.Parent = scriptButton
+        
+        local execCorner = Instance.new("UICorner")
+        execCorner.CornerRadius = UDim.new(0, 8)
+        execCorner.Parent = executeButton
+        
+        -- Modern hover effects
+        executeButton.MouseEnter:Connect(function()
+            local tween = TweenService:Create(executeButton, TweenInfo.new(0.2), {
+                BackgroundColor3 = Color3.fromRGB(80, 150, 220),
+                Size = UDim2.new(0, 105, 0, 38)
+            })
+            tween:Play()
+        end)
+        
+        executeButton.MouseLeave:Connect(function()
+            local tween = TweenService:Create(executeButton, TweenInfo.new(0.2), {
+                BackgroundColor3 = Color3.fromRGB(60, 130, 200),
+                Size = UDim2.new(0, 100, 0, 35)
+            })
+            tween:Play()
+        end)
+        
+        -- Execute script
+        executeButton.MouseButton1Click:Connect(function()
+            -- Click animation
+            local clickTween = TweenService:Create(executeButton, TweenInfo.new(0.1), {
+                BackgroundColor3 = Color3.fromRGB(40, 110, 180),
+                Size = UDim2.new(0, 95, 0, 33)
+            })
+            clickTween:Play()
+            
+            clickTween.Completed:Connect(function()
+                local returnTween = TweenService:Create(executeButton, TweenInfo.new(0.1), {
+                    BackgroundColor3 = Color3.fromRGB(60, 130, 200),
+                    Size = UDim2.new(0, 100, 0, 35)
+                })
+                returnTween:Play()
+            end)
+            
+            scriptData.code()
+        end)
+        
+        totalHeight = totalHeight + 83
+    end
+    
+    -- Update scroll frame canvas size
+    scrollFrame.CanvasSize = UDim2.new(0, 0, 0, totalHeight)
+    
+    -- Button functionality
+    closeButton.MouseButton1Click:Connect(function()
+        screenGui:Destroy()
+        currentHub = nil
+        hubVisible = false
+    end)
+    
+    minimizeButton.MouseButton1Click:Connect(function()
+        screenGui:Destroy()
+        currentHub = nil
+        hubVisible = false
+        
+        -- Create minimized version
+        local miniGui, openBtn = createMinimizedHub()
+        currentHub = miniGui
+        
+        openBtn.MouseButton1Click:Connect(function()
+            miniGui:Destroy()
+            local hub = createHub()
+            currentHub = hub
+            hubVisible = true
+        end)
+    end)
+    
+    return screenGui
+end
+
+-- Toggle hub function
+local function toggleHub()
+    if hubVisible then
+        if currentHub then
+            currentHub:Destroy()
+            currentHub = nil
+        end
+        hubVisible = false
+    else
+        local hub = createHub()
+        currentHub = hub
+        hubVisible = true
+    end
+end
+
+-- Input handling
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if input.KeyCode == Enum.KeyCode.Insert then
+        toggleHub()
+    end
+end)
+
+-- Auto-open on first load
+toggleHub()
